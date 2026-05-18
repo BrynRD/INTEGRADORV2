@@ -1,0 +1,36 @@
+/* Tailwind base imports — these inject the reset, base styles, and utility classes */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =============================================================================
+   GLOBAL BASE STYLES
+   Applied to every page without needing to add classes.
+============================================================================= */
+
+@layer base {
+  /* Smooth font rendering on macOS/retina screens */
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Make all focus rings consistent for accessibility */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-blue-500 ring-offset-1;
+  }
+}
+
+@layer utilities {
+  /* Custom scrollbar — thinner and styled to match the dark sidebar */
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 3px;
+  }
+}

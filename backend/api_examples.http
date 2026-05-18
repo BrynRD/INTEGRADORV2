@@ -1,0 +1,465 @@
+### =============================================================================
+### ImprimePe API - Request Examples
+### =============================================================================
+### This file works with the VS Code extension "REST Client" (humao.rest-client)
+### OR you can copy each request into Postman manually.
+###
+### BASE URL: http://localhost:3000/api
+### =============================================================================
+
+
+### ============================================================
+### AUTH — POST /api/auth/login  (NEW in v3)
+### ============================================================
+
+### Login as admin (password: Admin123!)
+# @name loginAdmin
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@imprimepe.pe",
+  "password": "Admin123!"
+}
+
+### Expected response (200):
+### {
+###   "success": true,
+###   "data": {
+###     "token": "eyJhbGciOiJIUzI1NiIs...",
+###     "expiresIn": "8h",
+###     "user": { "id": 1, "email": "admin@imprimepe.pe", "role": "admin" }
+###   }
+### }
+### Copy the token value and use it in the next requests.
+
+---
+
+### Login with wrong password (shows brute-force protection message)
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@imprimepe.pe",
+  "password": "WrongPassword"
+}
+### Expected: 401 { "error": true, "message": "Invalid email or password" }
+
+---
+
+### Using the token on a protected endpoint
+### Replace <TOKEN> with the token from the login response
+POST http://localhost:3000/api/orders
+Authorization: Bearer <TOKEN>
+Content-Type: application/json
+
+{
+  "clientId": 1,
+  "printType": "digital",
+  "priority": "normal",
+  "estimatedDeliveryDate": "2026-05-15",
+  "items": [{ "productName": "Business Cards", "productType": "business_card", "quantity": 500, "unitPrice": 0.12 }]
+}
+
+---
+
+### Calling a protected endpoint WITHOUT a token
+POST http://localhost:3000/api/orders
+Content-Type: application/json
+
+{ "clientId": 1 }
+### Expected: 401 { "error": true, "message": "Authentication required..." }
+
+
+### ============================================================
+### PAGINATION — GET /api/orders  (NEW in v3)
+### ============================================================
+
+### Page 1, 10 results (default)
+GET http://localhost:3000/api/orders
+Content-Type: application/json
+
+### Expected response now includes pagination metadata:
+### {
+###   "success": true,
+###   "data": [...10 orders...],
+###   "pagination": {
+###     "total": 5,
+###     "page": 1,
+###     "limit": 10,
+###     "pages": 1,
+###     "hasNext": false,
+###     "hasPrev": false
+###   }
+### }
+
+---
+
+### Page 1, 2 results per page
+GET http://localhost:3000/api/orders?page=1&limit=2
+
+---
+
+### Page 2, 2 results per page
+GET http://localhost:3000/api/orders?page=2&limit=2
+
+---
+
+### Sort by delivery date ascending (soonest deadline first)
+GET http://localhost:3000/api/orders?sortBy=estimated_delivery_date&order=ASC
+
+---
+
+### Combine: filter + pagination + sort
+GET http://localhost:3000/api/orders?status=in_production&page=1&limit=5&sortBy=created_at&order=DESC
+
+
+### ============================================================
+### HEALTH CHECK (extended in v3)
+### ============================================================
+
+GET http://localhost:3000/api/health
+
+### Expected response:
+### {
+###   "success": true,
+###   "status": "healthy",
+###   "timestamp": "2026-04-08T21:00:00.000Z",
+###   "uptimeSeconds": 3600,
+###   "memory": { "heapUsedMB": 45, "heapTotalMB": 67, "rssMB": 90 },
+###   "database": { "status": "connected", "latencyMs": 3 },
+###   "version": "1.0.0"
+### }
+
+
+### ============================================================
+### VALIDATION ERROR EXAMPLES (new in v2)
+### These show what happens when you send bad data
+### ============================================================
+
+### Missing required fields — returns all errors at once (not just the first)
+POST http://localhost:3000/api/orders
+Content-Type: application/json
+
+{}
+
+### Expected response (400):
+### {
+###   "error": true,
+###   "message": "Validation failed",
+###   "details": [
+###     "\"clientId\" is required",
+###     "\"printType\" is required",
+###     "\"estimatedDeliveryDate\" is required",
+###     "\"items\" is required"
+###   ]
+### }
+
+---
+
+### Deadline in the past — business rule enforced by Joi
+POST http://localhost:3000/api/orders
+Content-Type: application/json
+
+{
+  "clientId": 1,
+  "printType": "offset",
+  "estimatedDeliveryDate": "2020-01-01",
+  "items": [{ "productName": "Test", "productType": "flyer", "quantity": 100, "unitPrice": 1.00 }]
+}
+
+### Expected response (400):
+### { "error": true, "message": "Validation failed", "details": ["\"estimatedDeliveryDate\" must be a future date"] }
+
+---
+
+### Stage skipping — business rule enforced by tracking service
+### (This assumes order #4 has no tracking records yet)
+### Trying to jump directly to stage 4 (Printing) without going through stages 1-3
+POST http://localhost:3000/api/tracking
+Content-Type: application/json
+
+{
+  "orderId": 4,
+  "stageId": 4
+}
+
+### Expected response (422):
+### {
+###   "error": true,
+###   "message": "Orders must start at the first production stage.",
+###   "details": [
+###     "Requested stage: \"Printing\" (step 4)",
+###     "Expected: stage with step 1 (the first stage in the workflow)"
+###   ]
+### }
+
+---
+
+### ============================================================
+### HEALTH CHECK
+### ============================================================
+
+### Check if the API is running
+GET http://localhost:3000/api/health
+Content-Type: application/json
+
+### Expected response:
+### {
+###   "success": true,
+###   "message": "ImprimePe API is running",
+###   "timestamp": "2026-04-08T..."
+### }
+
+
+### ============================================================
+### ORDERS — POST /api/orders
+### Create a new order with its items
+### ============================================================
+
+### Create a new order for client ID 2 (Agencia Creativa Norte)
+POST http://localhost:3000/api/orders
+Content-Type: application/json
+
+{
+  "clientId": 2,
+  "printType": "digital",
+  "priority": "high",
+  "estimatedDeliveryDate": "2026-04-25",
+  "notes": "Rush job — needed for product launch event",
+  "items": [
+    {
+      "productName": "Product Launch Flyer A4",
+      "productType": "flyer",
+      "quantity": 1000,
+      "widthCm": 21.0,
+      "heightCm": 29.7,
+      "paperType": "Couche 150gr",
+      "colors": "4+0",
+      "finishing": "None",
+      "unitPrice": 0.75,
+      "notes": "Full bleed, no border"
+    },
+    {
+      "productName": "Event Program Booklet",
+      "productType": "brochure",
+      "quantity": 200,
+      "widthCm": 14.8,
+      "heightCm": 21.0,
+      "paperType": "Bond 90gr interior + Couche 300gr cover",
+      "colors": "4+4",
+      "finishing": "Saddle stitch binding",
+      "unitPrice": 3.50,
+      "notes": "16 pages including cover"
+    }
+  ]
+}
+
+### Expected response (201 Created):
+### {
+###   "success": true,
+###   "message": "Order ORD-2026-006 created successfully",
+###   "data": { ... full order with items ... }
+### }
+
+
+### ============================================================
+### ORDERS — GET /api/orders
+### List all orders (with current stage info)
+### ============================================================
+
+### Get ALL orders
+GET http://localhost:3000/api/orders
+Content-Type: application/json
+
+---
+
+### Get only orders that are currently in production
+GET http://localhost:3000/api/orders?status=in_production
+Content-Type: application/json
+
+---
+
+### Get only URGENT orders
+GET http://localhost:3000/api/orders?priority=urgent
+Content-Type: application/json
+
+---
+
+### Combine filters: urgent orders in production
+GET http://localhost:3000/api/orders?status=in_production&priority=urgent
+Content-Type: application/json
+
+
+### ============================================================
+### ORDERS — GET /api/orders/:id
+### Get full details of one order
+### ============================================================
+
+### Get order #1 (the delivered catalog order)
+GET http://localhost:3000/api/orders/1
+Content-Type: application/json
+
+---
+
+### Get order #3 (the delayed annual report)
+GET http://localhost:3000/api/orders/3
+Content-Type: application/json
+
+### Expected response includes:
+### - client info
+### - all order items (products)
+### - full tracking history (every stage the order went through)
+
+
+### ============================================================
+### TRACKING — POST /api/tracking
+### Move an order to a new production stage
+### ============================================================
+
+### Start "Printing" stage for order #4 (the label order)
+### Stage IDs: 1=Review, 2=Design, 3=Proof, 4=Printing, 5=Cutting, 6=Finishing, 7=QC, 8=Packaging, 9=Delivery
+POST http://localhost:3000/api/tracking
+Content-Type: application/json
+
+{
+  "orderId": 4,
+  "stageId": 1,
+  "operatorId": 3,
+  "notes": "Starting review of label specifications"
+}
+
+---
+
+### Move to next stage: Design & Prepress
+POST http://localhost:3000/api/tracking
+Content-Type: application/json
+
+{
+  "orderId": 4,
+  "stageId": 2,
+  "operatorId": 3,
+  "notes": "Files received from client, preparing for print"
+}
+
+---
+
+### Move to Printing with a machine assigned
+POST http://localhost:3000/api/tracking
+Content-Type: application/json
+
+{
+  "orderId": 4,
+  "stageId": 4,
+  "operatorId": 2,
+  "machineId": 3,
+  "notes": "Printing on Xerox DIG-01"
+}
+
+---
+
+### IMPORTANT: What happens internally when you call POST /tracking?
+### 1. The API finds any 'in_progress' tracking record for orderId=4
+### 2. It marks that record as 'completed' with completed_at = NOW()
+### 3. It creates a NEW record with the new stageId, status='in_progress'
+### 4. The order's status is updated to 'in_production'
+### All of this happens in a single database transaction.
+
+
+### ============================================================
+### TRACKING — GET /api/orders/:id/tracking
+### Full workflow history of an order
+### ============================================================
+
+### Get the complete stage history for order #1 (fully delivered)
+GET http://localhost:3000/api/orders/1/tracking
+Content-Type: application/json
+
+### Response shows:
+### {
+###   "order": { "id": 1, "orderNumber": "ORD-2026-001", "status": "delivered" },
+###   "stagesCompleted": 9,
+###   "currentStage": null,    ← null because it's already delivered
+###   "history": [ ... all 9 stage records with timestamps ... ]
+### }
+
+---
+
+### Get history for order #2 (currently in printing)
+GET http://localhost:3000/api/orders/2/tracking
+Content-Type: application/json
+
+### Response shows:
+### {
+###   "currentStage": { stage: "Printing", startedAt: "...", operator: "..." },
+###   "history": [ ... 4 records, the last one in_progress ... ]
+### }
+
+
+### ============================================================
+### ANALYTICS — GET /api/analytics/delays  (NEW in v2)
+### ============================================================
+
+### Get all orders that are past their delivery deadline
+GET http://localhost:3000/api/analytics/delays
+Content-Type: application/json
+
+### Expected response:
+### {
+###   "success": true,
+###   "data": {
+###     "totalDelayed": 1,
+###     "averageDaysOverdue": 1.0,
+###     "byPriority": { "urgent": 0, "high": 1, "normal": 0, "low": 0 },
+###     "orders": [
+###       {
+###         "orderNumber": "ORD-2026-003",
+###         "priority": "high",
+###         "client": { "companyName": "Instituto Educativo San Marcos" },
+###         "estimatedDeliveryDate": "2026-04-07",
+###         "daysOverdue": 1,
+###         "currentStage": {
+###           "stage": { "name": "Printing", "sequenceOrder": 4 },
+###           "operator": { "firstName": "Roberto", "lastName": "Huanca" },
+###           "machine": { "code": "OFF-01" },
+###           "hoursStuck": 85.5
+###         }
+###       }
+###     ]
+###   }
+### }
+
+
+### ============================================================
+### PRODUCTION — GET /api/production/current
+### Real-time snapshot of the production floor
+### ============================================================
+
+### Get the current state of all active orders
+### Source of truth: order_tracking (NOT production_schedule)
+GET http://localhost:3000/api/production/current
+Content-Type: application/json
+
+### Expected response:
+### {
+###   "success": true,
+###   "asOf": "2026-04-08T21:00:00.000Z",
+###   "totalActive": 4,
+###   "overdue": 1,      ← ORD-2026-003 (annual report) is overdue
+###   "dueSoon": 1,      ← ORD-2026-002 due tomorrow
+###   "data": [
+###     {
+###       "orderNumber": "ORD-2026-003",
+###       "deadlineStatus": "overdue",
+###       "daysUntilDeadline": -1,
+###       "currentStage": {
+###         "stage": { "name": "Printing" },
+###         "operator": { "firstName": "Roberto", "lastName": "Huanca" },
+###         "machine": { "code": "OFF-02", "name": "Offset Press Komori B2" },
+###         "startedAt": "...",
+###         "hoursInCurrentStage": 13.5
+###       }
+###     },
+###     ...
+###   ]
+### }

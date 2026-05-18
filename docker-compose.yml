@@ -1,0 +1,131 @@
+# =============================================================================
+# docker-compose.yml — ImprimePe Full Stack
+#
+# WHAT THIS FILE DOES:
+#   Defines two services (containers) that run together:
+#     1. db      — MySQL 8.0 database
+#     2. backend — Node.js API server
+#
+# HOW TO USE:
+#   Start everything:  docker-compose up -d
+#   Stop everything:   docker-compose down
+#   View logs:         docker-compose logs -f backend
+#   Reset database:    docker-compose down -v  (WARNING: deletes all data)
+#
+# FIRST RUN:
+#   On first start, MySQL will execute all .sql files in database/
+#   in alphabetical order. This creates the schema and inserts seed data.
+# =============================================================================
+
+version: '3.9'
+
+services:
+
+  # ===========================================================================
+  # MySQL Database
+  # ===========================================================================
+  db:
+    image: mysql:8.0
+    container_name: imprimepe_db
+
+    # Restart automatically if the container crashes
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-imprimepe_root_2026}
+      MYSQL_DATABASE:      ${DB_NAME:-imprimepe_db}
+      MYSQL_USER:          ${DB_USER:-imprimepe_user}
+      MYSQL_PASSWORD:      ${DB_PASSWORD:-imprimepe_root_2026}
+
+    ports:
+      # Expose MySQL to the host machine so you can connect with MySQL Workbench
+      # Format: "HOST_PORT:CONTAINER_PORT"
+      - "${DB_PORT:-3306}:3306"
+
+    volumes:
+      # Persist database data across container restarts
+      # Without this, all data is lost when the container is removed
+      - db_data:/var/lib/mysql
+
+      # On first start, MySQL runs all .sql files in this folder
+      # This initializes the schema and seed data automatically
+      - ./database/imprimepe_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/imprimepe_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./database/add_users_table.sql:/docker-entrypoint-initdb.d/03_users.sql:ro
+
+    # Health check: verifies MySQL is accepting connections
+    # The backend service will wait for this to pass before starting
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-imprimepe_root_2026}"]
+      interval: 10s
+      timeout:  5s
+      retries:  10
+      start_period: 30s
+
+    networks:
+      - imprimepe_net
+
+
+  # ===========================================================================
+  # Node.js Backend API
+  # ===========================================================================
+  backend:
+    build:
+      context:    ./backend    # Use the Dockerfile in the backend/ folder
+      dockerfile: Dockerfile
+
+    container_name: imprimepe_backend
+
+    restart: unless-stopped
+
+    # DEPENDS ON: wait for the DB to be healthy before starting the backend
+    # Without this, the backend would crash trying to connect before MySQL is ready
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      NODE_ENV: production
+      PORT:     3000
+
+      # Database connection — uses the service name "db" as hostname
+      # Docker's internal DNS resolves "db" to the MySQL container's IP
+      DB_HOST:     db
+      DB_PORT:     3306
+      DB_NAME:     ${DB_NAME:-imprimepe_db}
+      DB_USER:     ${DB_USER:-imprimepe_user}
+      DB_PASSWORD: ${DB_PASSWORD:-imprimepe_root_2026}
+
+      # Security — CHANGE THIS in production! Use a long random string.
+      JWT_SECRET:  ${JWT_SECRET:-change-this-in-production-use-a-long-random-secret}
+      JWT_EXPIRY:  ${JWT_EXPIRY:-8h}
+
+      # Cache TTLs (seconds)
+      CACHE_TTL_ORDERS:     ${CACHE_TTL_ORDERS:-300}
+      CACHE_TTL_PRODUCTION: ${CACHE_TTL_PRODUCTION:-60}
+      CACHE_TTL_ANALYTICS:  ${CACHE_TTL_ANALYTICS:-600}
+
+      # CORS — comma-separated list of allowed frontend origins
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+
+    ports:
+      - "${PORT:-3000}:3000"
+
+    networks:
+      - imprimepe_net
+
+
+# =============================================================================
+# NAMED VOLUMES — persist data outside of containers
+# =============================================================================
+volumes:
+  db_data:
+    driver: local
+
+
+# =============================================================================
+# NETWORKS — isolated network so containers can communicate
+# =============================================================================
+networks:
+  imprimepe_net:
+    driver: bridge

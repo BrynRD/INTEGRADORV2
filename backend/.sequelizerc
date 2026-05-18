@@ -1,0 +1,23 @@
+// =============================================================================
+// .sequelizerc — Sequelize CLI configuration
+//
+// This file tells the sequelize-cli tool where to find:
+//   - The database config  (different from Sequelize runtime config)
+//   - The models folder
+//   - The migrations folder
+//   - The seeders folder
+//
+// WHY A SEPARATE CONFIG FILE FOR CLI?
+//   Our runtime database config (src/config/database.js) uses process.env
+//   which is loaded from .env via dotenv. The CLI needs its own config
+//   that exports the credentials in the format sequelize-cli expects.
+// =============================================================================
+
+const path = require('path');
+
+module.exports = {
+  'config':          path.resolve('src', 'config', 'sequelize-cli.config.js'),
+  'models-path':     path.resolve('src', 'models'),
+  'migrations-path': path.resolve('src', 'migrations'),
+  'seeders-path':    path.resolve('src', 'seeders')
+};

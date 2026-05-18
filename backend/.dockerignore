@@ -1,0 +1,25 @@
+# Dependencies — installed fresh in Docker
+node_modules
+
+# Test files — not needed in production image
+__tests__
+coverage
+jest.config.js
+
+# Development config
+.env
+.env.*
+!.env.example
+
+# Git
+.git
+.gitignore
+
+# Editor / OS files
+.DS_Store
+*.log
+npm-debug.log*
+
+# Documentation
+*.md
+api_examples.http
