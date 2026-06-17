@@ -19,7 +19,7 @@ import { useEffect, useState }   from 'react';
 import { useRouter }              from 'next/navigation';
 import Link                       from 'next/link';
 import AppLayout                  from '@/components/layout/AppLayout';
-import { getClients, createOrder, getStoredUser } from '@/services/api';
+import { getClients, createOrder, getStoredUser, predictProductionTime } from '@/services/api';
 
 // ---------------------------------------------------------------------------
 // CONSTANTS — must match the Joi validator and MySQL ENUMs exactly
@@ -114,6 +114,10 @@ export default function NewOrderPage() {
   const [submitting,  setSubmitting]  = useState(false);
   const [error,       setError]       = useState(null);
 
+  // ML prediction state
+  const [mlPrediction,  setMlPrediction]  = useState(null);
+  const [mlLoading,     setMlLoading]     = useState(false);
+
   // Order-level fields
   const [form, setForm] = useState({
     clientId:              '',
@@ -159,6 +163,27 @@ export default function NewOrderPage() {
     if (items.length <= 1) return;
     setItems(prev => prev.filter((_, i) => i !== index));
   }
+
+
+  // --- ML Prediction (triggered when printType, priority or items change) ---
+  useEffect(() => {
+    const qty = parseInt(items[0]?.quantity) || 0;
+    if (!form.printType || !qty) return;
+
+    setMlLoading(true);
+    predictProductionTime({
+      printType: form.printType,
+      priority:  form.priority,
+      quantity:  qty,
+      widthCm:   21,
+      heightCm:  29.7,
+      paperType: 'none',
+      finishing: 'none'
+    })
+      .then(res => setMlPrediction(res))
+      .catch(() => setMlPrediction(null))
+      .finally(() => setMlLoading(false));
+  }, [form.printType, form.priority, items[0]?.quantity]);
 
 
   // --- Calculated totals ---
@@ -348,6 +373,54 @@ export default function NewOrderPage() {
                     required
                   />
                 </Field>
+
+                {/* ── ML PREDICTION PANEL ── */}
+                <div className="md:col-span-2">
+                  <div className={`rounded-xl border-2 px-5 py-4 transition-all ${
+                    mlPrediction
+                      ? 'border-blue-200 bg-blue-50'
+                      : 'border-dashed border-slate-200 bg-slate-50'
+                  }`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+                      </svg>
+                      <span className="text-sm font-semibold text-blue-700">Predicción IA — Tiempo de Producción</span>
+                      {mlLoading && (
+                        <span className="ml-auto text-xs text-slate-400 animate-pulse">Calculando...</span>
+                      )}
+                    </div>
+
+                    {mlPrediction && !mlLoading ? (
+                      <div className="flex flex-wrap gap-6 mt-1">
+                        <div>
+                          <p className="text-xs text-slate-500">Tiempo estimado</p>
+                          <p className="text-2xl font-bold text-blue-700">{mlPrediction.estimatedHours}h</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Días hábiles</p>
+                          <p className="text-2xl font-bold text-slate-800">{mlPrediction.workingDays} día{mlPrediction.workingDays !== 1 ? 's' : ''}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Confianza del modelo</p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <div className="w-24 h-2 bg-slate-200 rounded-full overflow-hidden">
+                              <div className="h-full bg-blue-500 rounded-full" style={{ width: `${mlPrediction.confidence}%` }} />
+                            </div>
+                            <span className="text-sm font-semibold text-blue-700">{mlPrediction.confidence}%</span>
+                          </div>
+                        </div>
+                        <div className="ml-auto self-center">
+                          <span className="text-xs text-slate-400">Random Forest · 500 muestras</span>
+                        </div>
+                      </div>
+                    ) : !mlLoading ? (
+                      <p className="text-xs text-slate-400 mt-1">
+                        Completa el tipo de impresión, prioridad y cantidad para ver la predicción.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
 
                 {/* Notes — full width */}
                 <div className="md:col-span-2">

@@ -23,7 +23,7 @@ import KpiCard                       from '@/components/ui/KpiCard';
 import StatusBadge                   from '@/components/ui/StatusBadge';
 import LoadingSpinner                from '@/components/ui/LoadingSpinner';
 import ErrorMessage                  from '@/components/ui/ErrorMessage';
-import { getDelayedOrders, getCurrentProduction, getOrders, getHealthStatus } from '@/services/api';
+import { getDelayedOrders, getCurrentProduction, getOrders, getHealthStatus, getMLMetrics } from '@/services/api';
 
 // ---------------------------------------------------------------------------
 // ICONS — inline SVG avoids needing an icon library dependency
@@ -85,6 +85,7 @@ export default function DashboardPage() {
   const [health, setHealth]       = useState(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState(null);
+  const [mlMetrics, setMlMetrics] = useState(null);
 
   // Fetch all data in parallel
   async function fetchDashboardData() {
@@ -93,12 +94,13 @@ export default function DashboardPage() {
 
     // Promise.allSettled runs all promises concurrently and returns results
     // even if some promises reject — each result has { status, value } or { status, reason }
-    const [delaysResult, productionResult, deliveredResult, healthResult] =
+    const [delaysResult, productionResult, deliveredResult, healthResult, mlResult] =
       await Promise.allSettled([
         getDelayedOrders(),
         getCurrentProduction(),
         getOrders({ status: 'delivered', limit: 1 }),
-        getHealthStatus()
+        getHealthStatus(),
+        getMLMetrics()
       ]);
 
     // Extract values (or null if the call failed)
@@ -116,8 +118,9 @@ export default function DashboardPage() {
       delivered:  deliveredData?.pagination?.total ?? null
     });
 
-    setActive(activeOrders.slice(0, 8));  // Show max 8 orders on dashboard
+    setActive(activeOrders.slice(0, 8));
     setHealth(healthData);
+    setMlMetrics(mlResult.status === 'fulfilled' ? mlResult.value?.data : null);
     setLoading(false);
 
     // Only show a page-level error if ALL calls failed
@@ -334,6 +337,46 @@ if (!delaysData && activeOrders.length === 0 && !deliveredData) {
           ))}
         </section>
       )}
+
+      {/* -----------------------------------------------------------------------
+          ML MODEL PANEL
+      ----------------------------------------------------------------------- */}
+      <section className="mt-6 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 rounded-xl p-5">
+        <div className="flex items-center gap-2 mb-4">
+          <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">Módulo de Inteligencia Artificial</h3>
+            <p className="text-xs text-slate-500">Predicción de tiempos de producción — Random Forest</p>
+          </div>
+          <span className={`ml-auto text-xs font-semibold px-2.5 py-1 rounded-full ${mlMetrics ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+            {mlMetrics ? 'Activo' : 'Inactivo'}
+          </span>
+        </div>
+
+        {mlMetrics ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { label: 'Algoritmo',        value: 'Random Forest' },
+              { label: 'Precisión (R²)',   value: `${mlMetrics.r2_pct}%` },
+              { label: 'Error promedio',   value: `${mlMetrics.mae}h` },
+              { label: 'Muestras entren.', value: mlMetrics.train_size },
+            ].map(({ label, value }) => (
+              <div key={label} className="bg-white rounded-lg border border-blue-100 px-4 py-3">
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="text-sm font-bold text-blue-700 mt-0.5">{value}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500 bg-white rounded-lg border border-blue-100 px-4 py-3">
+            Servicio ML no disponible. Ejecuta <code className="font-mono bg-slate-100 px-1 rounded">python ml-service/app.py</code> para activarlo.
+          </p>
+        )}
+      </section>
 
     </AppLayout>
   );

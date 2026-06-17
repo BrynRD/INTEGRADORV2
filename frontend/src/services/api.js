@@ -276,6 +276,29 @@ export async function createOrder(data) {
 
 
 // =============================================================================
+// ML SERVICE ENDPOINTS
+// =============================================================================
+
+const ML_BASE = 'http://localhost:5000';
+
+export async function predictProductionTime({ printType, priority, quantity, widthCm, heightCm, paperType, finishing }) {
+  const res = await fetch(`${ML_BASE}/predict`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ printType, priority, quantity, widthCm, heightCm, paperType, finishing })
+  });
+  if (!res.ok) throw new Error('ML service unavailable');
+  return res.json();
+}
+
+export async function getMLMetrics() {
+  const res = await fetch(`${ML_BASE}/metrics`);
+  if (!res.ok) throw new Error('ML metrics unavailable');
+  return res.json();
+}
+
+
+// =============================================================================
 // STAGES ENDPOINT
 // =============================================================================
 

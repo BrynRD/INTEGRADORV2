@@ -1,0 +1,12 @@
+{
+  "mae": 0.69,
+  "r2": 0.7611,
+  "r2_pct": 76.1,
+  "cv_mean": 0.7624,
+  "cv_std": 0.0418,
+  "train_size": 400,
+  "test_size": 100,
+  "n_features": 8,
+  "algorithm": "Random Forest Regressor",
+  "n_trees": 200
+}
