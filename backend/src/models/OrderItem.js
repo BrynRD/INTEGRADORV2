@@ -25,6 +25,10 @@ OrderItem.init(
       type:      DataTypes.STRING(150),
       allowNull: false
     },
+    productType: {    // DB column: product_type
+      type:      DataTypes.STRING(50),
+      allowNull: false
+    },
     quantity: {
       type:      DataTypes.INTEGER.UNSIGNED,
       allowNull: false
@@ -54,9 +58,9 @@ OrderItem.init(
       allowNull:    false,
       defaultValue: 0.0000
     },
-    totalPrice: {     // DB column: total_price
+    subtotal: {       // DB column: subtotal
       type:         DataTypes.DECIMAL(12, 2),
-      allowNull:    true,
+      allowNull:    false,
       defaultValue: 0.00
     },
     notes: {

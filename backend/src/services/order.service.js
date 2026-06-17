@@ -68,9 +68,10 @@ async function createOrder(data) {
         return {
           orderId:     order.id,
           productName: item.productName,
+          productType: item.productType,
           quantity:    item.quantity,
           unitPrice:   item.unitPrice,
-          totalPrice:  totalPrice.toFixed(2),
+          subtotal:    totalPrice.toFixed(2),
           widthCm:     item.widthCm   || null,
           heightCm:    item.heightCm  || null,
           paperType:   item.paperType || null,
@@ -325,10 +326,10 @@ async function getOrderById(id) {
           ? ProductionStage.findByPk(plain.stageId, { attributes: ['id', 'name', 'sequenceOrder'] })
           : null,
         plain.operatorId
-          ? Operator.findByPk(plain.operatorId, { attributes: ['id', 'fullName'] })
+          ? Operator.findByPk(plain.operatorId, { attributes: ['id', 'firstName', 'lastName'] })
           : null,
         plain.machineId
-          ? Machine.findByPk(plain.machineId, { attributes: ['id', 'name', 'type'] })
+          ? Machine.findByPk(plain.machineId, { attributes: ['id', 'name', 'machineType'] })
           : null
       ]);
 

@@ -19,7 +19,7 @@ import { useEffect, useState }   from 'react';
 import { useRouter }              from 'next/navigation';
 import Link                       from 'next/link';
 import AppLayout                  from '@/components/layout/AppLayout';
-import { getClients, createOrder, getStoredUser, predictProductionTime } from '@/services/api';
+import { getClients, createOrder, getStoredUser, predictProductionTime, predictPriority, predictWaste } from '@/services/api';
 
 // ---------------------------------------------------------------------------
 // CONSTANTS — must match the Joi validator and MySQL ENUMs exactly
@@ -55,8 +55,33 @@ const EMPTY_ITEM = {
   productName: '',
   productType: 'flyer',
   quantity:    1,
-  unitPrice:   ''
+  unitPrice:   '',
+  widthCm:     '',
+  heightCm:    '',
+  paperType:   'none',
+  finishing:   'none',
+  colors:      ''
 };
+
+const PAPER_TYPES = [
+  { value: 'none',        label: 'Ninguno' },
+  { value: 'bond_80',     label: 'Bond 80g' },
+  { value: 'couche_150',  label: 'Couché 150g' },
+  { value: 'couche_300',  label: 'Couché 300g' },
+  { value: 'kraft',       label: 'Kraft' },
+  { value: 'adhesivo',    label: 'Adhesivo' },
+  { value: 'lona',        label: 'Lona' }
+];
+
+const FINISHING_TYPES = [
+  { value: 'none',              label: 'Ninguno' },
+  { value: 'gloss_lamination',  label: 'Laminado Brillante' },
+  { value: 'matte_lamination',  label: 'Laminado Mate' },
+  { value: 'uv_varnish',        label: 'Barniz UV' },
+  { value: 'binding',           label: 'Empastado' },
+  { value: 'fold',              label: 'Doblado' },
+  { value: 'die_cut',           label: 'Troquelado' }
+];
 
 // ---------------------------------------------------------------------------
 // HELPERS
@@ -117,6 +142,10 @@ export default function NewOrderPage() {
   // ML prediction state
   const [mlPrediction,  setMlPrediction]  = useState(null);
   const [mlLoading,     setMlLoading]     = useState(false);
+  const [priorityPred,  setPriorityPred]  = useState(null);
+  const [priorityLoad,  setPriorityLoad]  = useState(false);
+  const [wastePred,     setWastePred]     = useState(null);
+  const [wasteLoad,     setWasteLoad]     = useState(false);
 
   // Order-level fields
   const [form, setForm] = useState({
@@ -165,9 +194,10 @@ export default function NewOrderPage() {
   }
 
 
-  // --- ML Prediction (triggered when printType, priority or items change) ---
+  // --- ML Prediction Case 1 (tiempo de producción) ---
   useEffect(() => {
-    const qty = parseInt(items[0]?.quantity) || 0;
+    const item = items[0];
+    const qty = parseInt(item?.quantity) || 0;
     if (!form.printType || !qty) return;
 
     setMlLoading(true);
@@ -175,15 +205,85 @@ export default function NewOrderPage() {
       printType: form.printType,
       priority:  form.priority,
       quantity:  qty,
-      widthCm:   21,
-      heightCm:  29.7,
-      paperType: 'none',
-      finishing: 'none'
+      widthCm:   parseFloat(item?.widthCm)  || 21,
+      heightCm:  parseFloat(item?.heightCm) || 29.7,
+      paperType: item?.paperType || 'none',
+      finishing: item?.finishing || 'none'
     })
       .then(res => setMlPrediction(res))
       .catch(() => setMlPrediction(null))
       .finally(() => setMlLoading(false));
-  }, [form.printType, form.priority, items[0]?.quantity]);
+  }, [form.printType, form.priority, items[0]?.quantity, items[0]?.widthCm, items[0]?.heightCm, items[0]?.paperType, items[0]?.finishing]);
+
+  // --- ML Prediction Case 2 (prioridad de producción) ---
+  useEffect(() => {
+    const qty = parseInt(items[0]?.quantity) || 0;
+    const item = items[0];
+    if (!qty || !item?.productType) return;
+
+    setPriorityLoad(true);
+    const producto = item.productType === 'business_card' ? 'tarjeta'
+      : item.productType === 'catalog' ? 'catalogo'
+      : item.productType === 'packaging' ? 'packaging'
+      : item.productType === 'banner' ? 'banner'
+      : item.productType === 'poster' ? 'poster'
+      : item.productType === 'flyer' ? 'flyer'
+      : 'flyer';
+
+    const maquina = form.printType === 'offset' ? 'OFF-01'
+      : form.printType === 'digital' ? 'DIG-01'
+      : form.printType === 'large_format' ? 'LGF-01'
+      : 'DIG-01';
+
+    // Calcular tiempo estimado por item (si hay prediccion de caso 1 usarla)
+    const tiempo = mlPrediction?.estimatedHours || Math.ceil(qty / 500) || 1;
+
+    predictPriority({
+      cantidad_unidades:  qty,
+      tipo_trabajo:       producto,
+      tipo_material:      'bond_80',
+      maquina_utilizada:  maquina,
+      tiempo_total_h:     tiempo,
+      fecha_prometida:    form.estimatedDeliveryDate
+    })
+      .then(res => setPriorityPred(res))
+      .catch(() => setPriorityPred(null))
+      .finally(() => setPriorityLoad(false));
+  }, [form.printType, form.estimatedDeliveryDate, items[0]?.quantity, items[0]?.productType, mlPrediction?.estimatedHours]);
+
+  // --- ML Prediction Case 3 (riesgo de merma) ---
+  useEffect(() => {
+    const qty = parseInt(items[0]?.quantity) || 0;
+    if (!qty) return;
+
+    setWasteLoad(true);
+    const item = items[0];
+    const producto = item?.productType === 'business_card' ? 'tarjeta'
+      : item?.productType === 'catalog' ? 'catalogo'
+      : item?.productType === 'packaging' ? 'packaging'
+      : item?.productType === 'banner' ? 'banner'
+      : item?.productType === 'poster' ? 'poster'
+      : item?.productType === 'flyer' ? 'flyer'
+      : 'flyer';
+
+    const maquina = form.printType === 'offset' ? 'OFF-01'
+      : form.printType === 'digital' ? 'DIG-01'
+      : form.printType === 'large_format' ? 'LGF-01'
+      : 'DIG-01';
+
+    predictWaste({
+      tipo_insumo:          'papel_bond',
+      cantidad_planificada: qty,
+      cantidad_utilizada:   Math.ceil(qty * 1.15),
+      tipo_trabajo:         producto,
+      tipo_material:        'bond_80',
+      maquina_utilizada:    maquina,
+      operario_asignado:    'OP-001'
+    })
+      .then(res => setWastePred(res))
+      .catch(() => setWastePred(null))
+      .finally(() => setWasteLoad(false));
+  }, [form.printType, items[0]?.quantity, items[0]?.productType]);
 
 
   // --- Calculated totals ---
@@ -236,7 +336,12 @@ export default function NewOrderPage() {
           productName: item.productName.trim(),
           productType: item.productType,
           quantity:    parseInt(item.quantity),
-          unitPrice:   parseFloat(item.unitPrice)
+          unitPrice:   parseFloat(item.unitPrice),
+          widthCm:     parseFloat(item.widthCm)  || null,
+          heightCm:    parseFloat(item.heightCm) || null,
+          paperType:   item.paperType || null,
+          finishing:   item.finishing || null,
+          colors:      item.colors    || null
         }))
       };
 
@@ -374,7 +479,7 @@ export default function NewOrderPage() {
                   />
                 </Field>
 
-                {/* ── ML PREDICTION PANEL ── */}
+                {/* ── ML PREDICTION PANEL — Caso 1: Tiempo ── */}
                 <div className="md:col-span-2">
                   <div className={`rounded-xl border-2 px-5 py-4 transition-all ${
                     mlPrediction
@@ -385,7 +490,7 @@ export default function NewOrderPage() {
                       <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
                       </svg>
-                      <span className="text-sm font-semibold text-blue-700">Predicción IA — Tiempo de Producción</span>
+                      <span className="text-sm font-semibold text-blue-700">Caso 1 — Tiempo de Producción</span>
                       {mlLoading && (
                         <span className="ml-auto text-xs text-slate-400 animate-pulse">Calculando...</span>
                       )}
@@ -417,6 +522,128 @@ export default function NewOrderPage() {
                     ) : !mlLoading ? (
                       <p className="text-xs text-slate-400 mt-1">
                         Completa el tipo de impresión, prioridad y cantidad para ver la predicción.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* ── ML PREDICTION PANEL — Caso 2: Prioridad ── */}
+                <div className="md:col-span-2">
+                  <div className={`rounded-xl border-2 px-5 py-4 transition-all ${
+                    priorityPred
+                      ? 'border-emerald-200 bg-emerald-50'
+                      : 'border-dashed border-slate-200 bg-slate-50'
+                  }`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <svg className="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+                      </svg>
+                      <span className="text-sm font-semibold text-emerald-700">Caso 2 — Prioridad de Producción</span>
+                      {priorityLoad && (
+                        <span className="ml-auto text-xs text-slate-400 animate-pulse">Analizando...</span>
+                      )}
+                    </div>
+
+                    {priorityPred && !priorityLoad ? (
+                      <div className="flex flex-wrap gap-6 mt-1">
+                        <div>
+                          <p className="text-xs text-slate-500">Prioridad asignada</p>
+                          <span className={`inline-block mt-1 px-3 py-1 rounded-full text-sm font-bold ${
+                            priorityPred.prioridad === 'Alta'
+                              ? 'bg-red-100 text-red-700'
+                              : priorityPred.prioridad === 'Media'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {priorityPred.prioridad}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Confianza</p>
+                          <p className="text-lg font-bold text-emerald-700 mt-0.5">{priorityPred.confianza}%</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Distribución de clases</p>
+                          <div className="flex gap-2 mt-1 text-xs">
+                            {Object.entries(priorityPred.probabilidades || {}).map(([cls, prob]) => (
+                              <span key={cls} className={`px-2 py-0.5 rounded ${
+                                cls === 'Alta' ? 'bg-red-50 text-red-600'
+                                  : cls === 'Media' ? 'bg-amber-50 text-amber-600'
+                                    : 'bg-slate-50 text-slate-500'
+                              }`}>
+                                {cls}: {prob}%
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="ml-auto self-center">
+                          <span className="text-xs text-slate-400">{priorityPred.algoritmo} · 500 muestras</span>
+                        </div>
+                      </div>
+                    ) : !priorityLoad ? (
+                      <p className="text-xs text-slate-400 mt-1">
+                        Completa los datos del pedido para predecir la prioridad de producción.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* ── ML PREDICTION PANEL — Caso 3: Riesgo de Merma ── */}
+                <div className="md:col-span-2">
+                  <div className={`rounded-xl border-2 px-5 py-4 transition-all ${
+                    wastePred
+                      ? 'border-purple-200 bg-purple-50'
+                      : 'border-dashed border-slate-200 bg-slate-50'
+                  }`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <svg className="w-4 h-4 text-purple-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span className="text-sm font-semibold text-purple-700">Caso 3 — Riesgo de Merma</span>
+                      {wasteLoad && (
+                        <span className="ml-auto text-xs text-slate-400 animate-pulse">Evaluando...</span>
+                      )}
+                    </div>
+
+                    {wastePred && !wasteLoad ? (
+                      <div className="flex flex-wrap gap-6 mt-1">
+                        <div>
+                          <p className="text-xs text-slate-500">Riesgo estimado</p>
+                          <span className={`inline-block mt-1 px-3 py-1 rounded-full text-sm font-bold ${
+                            wastePred.riesgo_merma === 'ALTO'
+                              ? 'bg-red-100 text-red-700'
+                              : wastePred.riesgo_merma === 'MEDIO'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-emerald-100 text-emerald-600'
+                          }`}>
+                            {wastePred.riesgo_merma === 'ALTO' ? 'ALTO' : wastePred.riesgo_merma === 'MEDIO' ? 'MEDIO' : 'BAJO'}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Confianza</p>
+                          <p className="text-lg font-bold text-purple-700 mt-0.5">{wastePred.confianza}%</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Distribución</p>
+                          <div className="flex gap-2 mt-1 text-xs">
+                            {Object.entries(wastePred.probabilidades || {}).map(([cls, prob]) => (
+                              <span key={cls} className={`px-2 py-0.5 rounded ${
+                                cls === 'ALTO' ? 'bg-red-50 text-red-600'
+                                  : cls === 'MEDIO' ? 'bg-amber-50 text-amber-600'
+                                    : 'bg-emerald-50 text-emerald-600'
+                              }`}>
+                                {cls}: {prob}%
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="ml-auto self-center">
+                          <span className="text-xs text-slate-400">{wastePred.algoritmo} · 500 muestras</span>
+                        </div>
+                      </div>
+                    ) : !wasteLoad ? (
+                      <p className="text-xs text-slate-400 mt-1">
+                        Completa los datos del pedido para evaluar el riesgo de merma.
                       </p>
                     ) : null}
                   </div>
@@ -478,10 +705,10 @@ export default function NewOrderPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 
                       {/* Product name */}
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-3">
                         <Field label="Nombre del producto" required>
                           <input
                             type="text"
@@ -535,6 +762,74 @@ export default function NewOrderPage() {
                           className={inputCls}
                           disabled={submitting}
                           required
+                        />
+                      </Field>
+
+                      {/* Width */}
+                      <Field label="Ancho (cm)" hint="Dimensiones del producto">
+                        <input
+                          type="number"
+                          value={item.widthCm}
+                          min="1"
+                          step="0.1"
+                          placeholder="21"
+                          onChange={e => setItem(index, 'widthCm', e.target.value)}
+                          className={inputCls}
+                          disabled={submitting}
+                        />
+                      </Field>
+
+                      {/* Height */}
+                      <Field label="Alto (cm)" hint="Dimensiones del producto">
+                        <input
+                          type="number"
+                          value={item.heightCm}
+                          min="1"
+                          step="0.1"
+                          placeholder="29.7"
+                          onChange={e => setItem(index, 'heightCm', e.target.value)}
+                          className={inputCls}
+                          disabled={submitting}
+                        />
+                      </Field>
+
+                      {/* Paper type */}
+                      <Field label="Tipo de papel">
+                        <select
+                          value={item.paperType}
+                          onChange={e => setItem(index, 'paperType', e.target.value)}
+                          className={selectCls}
+                          disabled={submitting}
+                        >
+                          {PAPER_TYPES.map(t => (
+                            <option key={t.value} value={t.value}>{t.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      {/* Finishing */}
+                      <Field label="Acabado">
+                        <select
+                          value={item.finishing}
+                          onChange={e => setItem(index, 'finishing', e.target.value)}
+                          className={selectCls}
+                          disabled={submitting}
+                        >
+                          {FINISHING_TYPES.map(t => (
+                            <option key={t.value} value={t.value}>{t.label}</option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      {/* Colors */}
+                      <Field label="Colores" hint="Ej: CMYK, ByN">
+                        <input
+                          type="text"
+                          value={item.colors}
+                          placeholder="CMYK"
+                          onChange={e => setItem(index, 'colors', e.target.value)}
+                          className={inputCls}
+                          disabled={submitting}
                         />
                       </Field>
 

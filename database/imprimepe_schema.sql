@@ -28,8 +28,7 @@ DROP DATABASE IF EXISTS imprimepe_db;
 -- Create a fresh database using UTF-8 encoding to support all characters
 CREATE DATABASE imprimepe_db
     CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci
-    COMMENT 'ImprimePe Production Management System';
+    COLLATE utf8mb4_unicode_ci;
 
 -- Tell MySQL to use this database for all following statements
 USE imprimepe_db;

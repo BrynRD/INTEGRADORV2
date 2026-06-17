@@ -15,11 +15,15 @@ Machine.init(
       primaryKey:    true,
       autoIncrement: true
     },
+    code: {
+      type:      DataTypes.STRING(20),
+      allowNull: false
+    },
     name: {
       type:      DataTypes.STRING(100),
       allowNull: false
     },
-    type: {
+    machineType: {    // DB column: machine_type
       type:      DataTypes.STRING(50),
       allowNull: true
     },
@@ -27,18 +31,14 @@ Machine.init(
       type:         DataTypes.STRING(30),
       allowNull:    false,
       defaultValue: 'available'
-    },
-    isActive: {       // DB column: is_active
-      type:         DataTypes.TINYINT,
-      allowNull:    false,
-      defaultValue: 1
     }
   },
   {
     sequelize,
     modelName:  'Machine',
     tableName:  'machines',
-    timestamps: true
+    timestamps: true,
+    updatedAt:  false   // machines has created_at but NOT updated_at
   }
 );
 

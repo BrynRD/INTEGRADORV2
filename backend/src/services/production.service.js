@@ -50,12 +50,12 @@ async function getCurrentProduction() {
           {
             model: Operator,
             as: 'operator',
-            attributes: ['id', 'fullName']
+            attributes: ['id', 'firstName', 'lastName']
           },
           {
             model: Machine,
             as: 'machine',
-            attributes: ['id', 'name', 'type', 'status']
+            attributes: ['id', 'name', 'machineType', 'status']
           }
         ],
         order: [['createdAt', 'DESC']]

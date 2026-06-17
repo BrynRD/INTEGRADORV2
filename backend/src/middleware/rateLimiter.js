@@ -41,15 +41,17 @@ function rateLimitHandler(req, res) {
 // =============================================================================
 // GLOBAL LIMITER — applied to all API routes
 // =============================================================================
+const isDev = process.env.NODE_ENV === 'development';
+
 const globalLimiter = rateLimit({
   windowMs:          15 * 60 * 1000,  // 15-minute window
-  max:               100,              // Allow 100 requests per window per IP
+  max:               isDev ? 1000 : 100, // Higher limit in dev to avoid Fast Refresh issues
   standardHeaders:   true,             // Return rate limit info in headers (RateLimit-*)
   legacyHeaders:     false,            // Disable the old X-RateLimit-* headers
   handler:           rateLimitHandler,
   skip: (req) => {
     // Skip rate limiting for health checks (monitoring tools ping constantly)
-    return req.path === '/health';
+    return req.path === '/health' || isDev;
   }
 });
 

@@ -65,7 +65,7 @@ ProductionStage.init(
     sequelize,
     modelName:  'ProductionStage',
     tableName:  'production_stages',
-    timestamps: true
+    timestamps: false   // production_stages has NO created_at / updated_at columns
     // underscored: true is inherited from database.js define options
     // freezeTableName: true is also inherited — no auto-pluralization
   }

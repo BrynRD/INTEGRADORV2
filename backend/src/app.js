@@ -46,11 +46,17 @@ const app = express();
 //   Setting this correctly is REQUIRED before the frontend can work.
 // =============================================================================
 const corsOptions = {
-  origin:         config.cors.allowedOrigins,  // '*' in dev, specific URLs in prod
+  origin(origin, callback) {
+    // Allow requests with no origin (server-to-server, curl, etc.)
+    if (!origin || config.cors.allowedOrigins === '*') return callback(null, true);
+    // In production, check against the allowed list
+    if (config.cors.allowedOrigins.indexOf(origin) !== -1) return callback(null, true);
+    callback(new Error(`Origin ${origin} not allowed by CORS`));
+  },
   methods:        ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials:    true,   // Allow cookies and Authorization headers
-  maxAge:         86400   // Cache preflight for 24 hours (reduces OPTIONS requests)
+  credentials:    true,
+  maxAge:         86400
 };
 app.use(cors(corsOptions));
 

@@ -74,12 +74,12 @@ async function getDelayedOrders() {
             {
               model: Operator,
               as: 'operator',
-              attributes: ['id', 'fullName']
+              attributes: ['id', 'firstName', 'lastName']
             },
             {
               model: Machine,
               as: 'machine',
-              attributes: ['id', 'name', 'type']
+              attributes: ['id', 'name', 'machineType']
             }
           ]
         });

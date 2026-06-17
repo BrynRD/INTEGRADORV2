@@ -297,6 +297,34 @@ export async function getMLMetrics() {
   return res.json();
 }
 
+/** Caso 2 — Predecir prioridad de producción */
+export async function predictPriority({ cantidad_unidades, tipo_trabajo, tipo_material, maquina_utilizada, tiempo_total_h, fecha_prometida }) {
+  const res = await fetch(`${ML_BASE}/predict-priority`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ cantidad_unidades, tipo_trabajo, tipo_material, maquina_utilizada, tiempo_total_h, fecha_prometida })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'ML priority service unavailable');
+  }
+  return res.json();
+}
+
+/** Caso 3 — Predecir riesgo de merma */
+export async function predictWaste({ tipo_insumo, cantidad_planificada, cantidad_utilizada, tipo_trabajo, tipo_material, maquina_utilizada, operario_asignado }) {
+  const res = await fetch(`${ML_BASE}/predict-waste`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ tipo_insumo, cantidad_planificada, cantidad_utilizada, tipo_trabajo, tipo_material, maquina_utilizada, operario_asignado })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'ML waste service unavailable');
+  }
+  return res.json();
+}
+
 
 // =============================================================================
 // STAGES ENDPOINT

@@ -226,7 +226,7 @@ async function advanceToStage({ orderId, stageId, operatorId, machineId, notes, 
       }
       if (operator.status !== 'active') {
         throw new AppError(
-          `Operator "${operator.fullName}" is ${operator.status}. Only active operators can be assigned.`,
+          `Operator "${operator.firstName} ${operator.lastName}" is ${operator.status}. Only active operators can be assigned.`,
           400
         );
       }
@@ -393,12 +393,12 @@ async function getOrderTrackingHistory(orderId) {
       {
         model:      Operator,
         as:         'operator',
-        attributes: ['id', 'fullName']
+        attributes: ['id', 'firstName', 'lastName']
       },
       {
         model:      Machine,
         as:         'machine',
-        attributes: ['id', 'name', 'type']
+        attributes: ['id', 'name', 'machineType']
       }
     ],
     order: [['createdAt', 'ASC']]
@@ -444,8 +444,8 @@ async function getTrackingById(id) {
   return OrderTracking.findByPk(id, {
     include: [
       { model: ProductionStage, as: 'stage' },
-      { model: Operator,        as: 'operator', attributes: ['id', 'fullName'] },
-      { model: Machine,         as: 'machine',  attributes: ['id', 'name', 'type'] }
+      { model: Operator,        as: 'operator', attributes: ['id', 'firstName', 'lastName'] },
+      { model: Machine,         as: 'machine',  attributes: ['id', 'name', 'machineType'] }
     ]
   });
 }

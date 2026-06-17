@@ -1,0 +1,83 @@
+{
+  "resultados": [
+    {
+      "Algoritmo": "Árbol de Decisión",
+      "Accuracy": 0.76,
+      "Precision": 0.7887,
+      "Recall": 0.76,
+      "F1": 0.7704,
+      "MatrizConfusion": [
+        [
+          58,
+          0,
+          12
+        ],
+        [
+          0,
+          3,
+          1
+        ],
+        [
+          6,
+          5,
+          15
+        ]
+      ]
+    },
+    {
+      "Algoritmo": "Random Forest",
+      "Accuracy": 0.77,
+      "Precision": 0.7748,
+      "Recall": 0.77,
+      "F1": 0.7684,
+      "MatrizConfusion": [
+        [
+          62,
+          0,
+          8
+        ],
+        [
+          0,
+          3,
+          1
+        ],
+        [
+          9,
+          5,
+          12
+        ]
+      ]
+    },
+    {
+      "Algoritmo": "Regresión Logística",
+      "Accuracy": 0.77,
+      "Precision": 0.7819,
+      "Recall": 0.77,
+      "F1": 0.7712,
+      "MatrizConfusion": [
+        [
+          62,
+          0,
+          8
+        ],
+        [
+          0,
+          3,
+          1
+        ],
+        [
+          8,
+          6,
+          12
+        ]
+      ]
+    }
+  ],
+  "mejor_algoritmo": "Regresión Logística",
+  "clases": [
+    "Alta",
+    "Baja",
+    "Media"
+  ],
+  "n_muestras": 500
+}
